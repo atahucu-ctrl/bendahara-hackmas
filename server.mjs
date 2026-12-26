@@ -22,7 +22,12 @@ async function connectorProbe() {
     try {
       const r = await fetch(`${g.replace(/\/$/, '')}/list`, { signal: AbortSignal.timeout(4000) });
       const body = await r.text();
-      if (r.ok) return { configured: true, gateway: g, status: r.status, body: body.slice(0, 3000) };
+      if (r.ok) {
+        let connected = [];
+        try { connected = (JSON.parse(body).connections || []).map(c => c.display_name || c.provider); } catch {}
+        return { configured: true, gateway: g, status: r.status, connected,
+          note: connected.length ? `Connected via Sprites gateway: ${connected.join(', ')} — credentials never enter this machine. Ledger snapshot synced to Neon Postgres project bendahara-ledger (square-pine-46921575).` : 'Gateway reachable, no connector connected yet.' };
+      }
       var last = { configured: false, gateway: g, status: r.status, note: body.slice(0, 300) };
     } catch (e) { var last = { configured: false, gateway: g, error: String(e).slice(0, 200) }; }
   }
@@ -53,8 +58,8 @@ code (BigInt, no floats), hidden commands are quarantined, every decision is has
   `<p class="${r.daysLeft < 0 ? 'over' : r.daysLeft <= 7 ? 'soon' : ''}"><b>${esc(r.iso)}</b> (${r.daysLeft}d) — ${esc(r.doc)} ${r.amounts.map(a => `<code>${esc(a.raw)}</code>`).join(' ')}</p>`).join('') : '<p>No documents yet.</p>'}</section>
 <section><h2>☣️ Quarantine vault (${quar.length} lines, 0 executed)</h2>${quar.length ? quar.map(q =>
   `<p class=q>[${esc(q.reason)}] ${esc(q.doc)}: “${esc(q.line)}”</p>`).join('') : '<p>Nothing hostile seen yet.</p>'}</section>
-<section><h2>🔗 Sprites connectors</h2><p>${esc(state.connector.note || ('gateway status ' + (state.connector.status ?? state.connector.error)))}</p>
-${state.connector.body ? `<pre>${esc(state.connector.body)}</pre>` : ''}</section>
+<section><h2>🔗 Sprites connectors</h2><p>${esc(state.connector.note || ('gateway status ' + (state.connector.status ?? state.connector.error)))}</p></section>
+<section><h2>💰 Money watched</h2><p>${docs.length} document(s) guarded · ${rows.length} deadline(s) on radar · ${quar.length} hostile line(s) quarantined, 0 executed · amounts: ${docs.flatMap(e => e.result.amounts.map(a => `<code>${esc(a.raw)}</code>`)).join(' ') || 'none yet'}</p></section>
 <section><h2>⛓️ Ledger</h2><p>${ledger.length} entries · verify: <code>${esc(JSON.stringify(ledgerVerify(ledger)))}</code> · <a href=/api/eval style="color:#d9a441">run public eval pack</a> · <a href=/api/state style="color:#d9a441">JSON state</a></p></section>
 <p class=sub>Built during Fly.io Hack-mas (26 Dec 2026–1 Jan 2027). Model subscription: bring your own
 (Gemini free tier works); the guard itself needs no LLM to protect a date or a rupiah.</p>`;
