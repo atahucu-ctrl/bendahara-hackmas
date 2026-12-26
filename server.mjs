@@ -15,14 +15,18 @@ const save = () => writeFileSync(LEDGER_FILE, JSON.stringify(ledger, null, 1));
 
 // Sprites connector gateway: injected by Fly when connectors are attached.
 // We discover, never assume. Env names checked in order; absence = not configured.
-const GATEWAY = process.env.SPRITES_GATEWAY_URL || process.env.SPRITE_GATEWAY_URL || '';
+// Sprites 2 gateway: http://sprite.internal/v1/gateway ; Sprites 1: https://api.sprites.dev/v1/gateway
+const GATEWAYS = [process.env.SPRITES_GATEWAY_URL, 'http://sprite.internal/v1/gateway', 'https://api.sprites.dev/v1/gateway'].filter(Boolean);
 async function connectorProbe() {
-  if (!GATEWAY) return { configured: false, note: 'No Sprites gateway env on this machine yet — attach a connector in the Fly dashboard, then this panel goes live. Core guard works regardless.' };
-  try {
-    const r = await fetch(`${GATEWAY.replace(/\/$/, '')}/v1/gateway/list`, { signal: AbortSignal.timeout(4000) });
-    const body = await r.text();
-    return { configured: true, status: r.status, body: body.slice(0, 2000) };
-  } catch (e) { return { configured: true, error: String(e).slice(0, 300) }; }
+  for (const g of GATEWAYS) {
+    try {
+      const r = await fetch(`${g.replace(/\/$/, '')}/list`, { signal: AbortSignal.timeout(4000) });
+      const body = await r.text();
+      if (r.ok) return { configured: true, gateway: g, status: r.status, body: body.slice(0, 3000) };
+      var last = { configured: false, gateway: g, status: r.status, note: body.slice(0, 300) };
+    } catch (e) { var last = { configured: false, gateway: g, error: String(e).slice(0, 200) }; }
+  }
+  return { ...last, note: 'Connector gateway not reachable from here yet (expected off-Sprite). On the Sprite this panel lists live connectors; keys never enter the machine.' };
 }
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
